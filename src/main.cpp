@@ -147,7 +147,22 @@ static void generateMaze(int seed)
                 gCells[idx(i, j)] = 1;
         }
 
-    gStartCell = glm::ivec2(1, 1);
+    // 出生点放在全图最长走廊的中段，保证一睁眼就是“看不到尽头的黄走廊”
+    {
+        int bestLen = 0, bx = 1, by = 1;
+        for (int j = 1; j < MH - 1; ++j)
+            for (int i = 1; i < MW - 1; ++i)
+            {
+                if (!cellAt(i, j)) continue;
+                int len = 0;
+                for (int k = i; k < MW && cellAt(k, j); ++k) ++len;
+                if (len > bestLen) { bestLen = len; bx = i + len / 2; by = j; }
+                len = 0;
+                for (int k = j; k < MH && cellAt(i, k); ++k) ++len;
+                if (len > bestLen) { bestLen = len; bx = i; by = j + len / 2; }
+            }
+        gStartCell = glm::ivec2(bx, by);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -230,6 +245,22 @@ static void pickFigureCell()
             if (cellAt(i, j - 1)) ++n;
             if (cellAt(i, j + 1)) ++n;
             int score = (n == 1) ? 10000 : 0;                       // 死胡同优先
+            if (n == 1)                                             // 且要求这条死胡同走廊够长，
+            {                                                       // 否则相机离人影太近，看不到“远处的剪影”
+                int dir = -1;
+                if      (cellAt(i - 1, j)) dir = 0;
+                else if (cellAt(i + 1, j)) dir = 1;
+                else if (cellAt(i, j - 1)) dir = 2;
+                else                       dir = 3;
+                const int dxs[4] = { -1, 1, 0, 0 };
+                const int dzs[4] = { 0, 0, -1, 1 };
+                int run = 0, x = i + dxs[dir], z = j + dzs[dir];
+                while (x > 0 && z > 0 && x < MW - 1 && z < MH - 1 && cellAt(x, z))
+                {
+                    ++run; x += dxs[dir]; z += dzs[dir];
+                }
+                score += std::min(run, 10) * 400;
+            }
             score += std::abs(i - gStartCell.x) + std::abs(j - gStartCell.y);
             if (score > bestScore) { bestScore = score; best = glm::ivec2(i, j); }
         }
@@ -316,13 +347,8 @@ static std::vector<unsigned char> makeWallpaper(int S)
             float k = 1.0f + stripe + 0.20f * n + streak;
 
             // 墙根处的潮气/污渍（越靠下越脏）
-            float bottom = (fy / (float)S);
-            if (bottom > 0.62f)
-            {
-                float b = (bottom - 0.62f) / 0.38f;
-                float blot = fbm(fx / 40.0f + 7.0f, fy / 40.0f, 3);
-                k *= (1.0f - 0.22f * b * (0.4f + blot));
-            }
+            float blot = fbm(fx / 60.0f + 7.0f, fy / 60.0f, 3) - 0.5f;   // 无方向性污渍，避免出现横向条纹
+            k += 0.10f * blot;
             if (hash21(fx * 1.7f, fy) > 0.94f) k *= 0.86f;
 
             float r = 0.700f * k, g = 0.645f * k, b = 0.395f * k;
@@ -403,10 +429,10 @@ static std::vector<unsigned char> makeFigure(int W, int H)
             float alpha = 0.0f;
             if (inside < 1.0f) alpha = 1.0f;
             else if (inside < 1.25f) alpha = (1.25f - inside) / 0.25f;
-            alpha *= 0.92f;
+            alpha *= 0.62f;
 
             // 边缘再糊一点，避免看起来像贴纸
-            alpha *= 0.85f + 0.15f * fbm(fx / 9.0f, fy / 9.0f, 2);
+            alpha *= 0.70f + 0.30f * fbm(fx / 9.0f, fy / 9.0f, 2);
 
             size_t o = ((size_t)y * W + x) * 4;
             d[o + 0] = clampB(14.0f);
@@ -487,32 +513,32 @@ static void buildScene(std::vector<Vertex>& floors, std::vector<Vertex>& walls,
                     { x0, h0, z0 }, { x1, h1, z0 },
                     { x1, h1 + WALL_H, z0 }, { x0, h0 + WALL_H, z0 },
                     { 0.0f, 0.0f, -1.0f },
-                    { 0.0f, 0.0f }, { CELL * 1.70f, 0.0f },
-                    { CELL * 1.70f, WALL_H * 1.06f }, { 0.0f, WALL_H * 1.06f });
+                    { x0 * 1.70f, h0 * 1.06f }, { x1 * 1.70f, h1 * 1.06f },
+                    { x1 * 1.70f, (h1 + WALL_H) * 1.06f }, { x0 * 1.70f, (h0 + WALL_H) * 1.06f });
 
             if (!cellAt(i, j + 1))
                 addQuad(walls,
                     { x1, h1, z1 }, { x0, h0, z1 },
                     { x0, h0 + WALL_H, z1 }, { x1, h1 + WALL_H, z1 },
                     { 0.0f, 0.0f, 1.0f },
-                    { 0.0f, 0.0f }, { CELL * 1.70f, 0.0f },
-                    { CELL * 1.70f, WALL_H * 1.06f }, { 0.0f, WALL_H * 1.06f });
+                    { x1 * 1.70f, h1 * 1.06f }, { x0 * 1.70f, h0 * 1.06f },
+                    { x0 * 1.70f, (h0 + WALL_H) * 1.06f }, { x1 * 1.70f, (h1 + WALL_H) * 1.06f });
 
             if (!cellAt(i - 1, j))
                 addQuad(walls,
                     { x0, h0, z1 }, { x0, h0, z0 },
                     { x0, h0 + WALL_H, z0 }, { x0, h0 + WALL_H, z1 },
                     { -1.0f, 0.0f, 0.0f },
-                    { 0.0f, 0.0f }, { CELL * 1.70f, 0.0f },
-                    { CELL * 1.70f, WALL_H * 1.06f }, { 0.0f, WALL_H * 1.06f });
+                    { z1 * 1.70f, h0 * 1.06f }, { z0 * 1.70f, h0 * 1.06f },
+                    { z0 * 1.70f, (h0 + WALL_H) * 1.06f }, { z1 * 1.70f, (h0 + WALL_H) * 1.06f });
 
             if (!cellAt(i + 1, j))
                 addQuad(walls,
                     { x1, h1, z0 }, { x1, h1, z1 },
                     { x1, h1 + WALL_H, z1 }, { x1, h1 + WALL_H, z0 },
                     { 1.0f, 0.0f, 0.0f },
-                    { 0.0f, 0.0f }, { CELL * 1.70f, 0.0f },
-                    { CELL * 1.70f, WALL_H * 1.06f }, { 0.0f, WALL_H * 1.06f });
+                    { z0 * 1.70f, h1 * 1.06f }, { z1 * 1.70f, h1 * 1.06f },
+                    { z1 * 1.70f, (h1 + WALL_H) * 1.06f }, { z0 * 1.70f, (h1 + WALL_H) * 1.06f });
         }
 
     // 灯面板（略低于天花板）
@@ -734,6 +760,25 @@ static int straightRun(int i, int j, int di, int dj)
     return n;
 }
 
+// 出生点朝哪个方向看：选四个方向中“直行可走格数”最多的那个
+static float bestStartYaw(int cx, int cy)
+{
+    const int   dx[4]  = { 1, 0, -1, 0 };
+    const int   dz[4]  = { 0, 1, 0, -1 };
+    const float yaw[4] = { 0.0f, 90.0f, 180.0f, 270.0f };
+    int best = -1; float bestYaw = 0.0f;
+    for (int k = 0; k < 4; ++k)
+    {
+        int n = 0, x = cx + dx[k], z = cy + dz[k];
+        while (x >= 0 && z >= 0 && x < MW && z < MH && cellAt(x, z))
+        {
+            ++n; x += dx[k]; z += dz[k];
+        }
+        if (n > best) { best = n; bestYaw = yaw[k]; }
+    }
+    return bestYaw;
+}
+
 static std::vector<Shot> buildShots()
 {
     std::vector<Shot> shots;
@@ -755,10 +800,7 @@ static std::vector<Shot> buildShots()
     // ① 起点
     float sx, sz;
     center(gStartCell.x, gStartCell.y, &sx, &sz);
-    float yaw0 = -90.0f;
-    if (cellAt(gStartCell.x + 1, gStartCell.y)) yaw0 = 0.0f;
-    else if (cellAt(gStartCell.x, gStartCell.y + 1)) yaw0 = 90.0f;
-    else if (cellAt(gStartCell.x - 1, gStartCell.y)) yaw0 = 180.0f;
+    float yaw0 = bestStartYaw(gStartCell.x, gStartCell.y);
     push("起点走廊", sx, sz, yaw0, -1.0f);
 
     // ② 最长直廊（横向 / 纵向取更长者）
@@ -1009,9 +1051,9 @@ int main(int argc, char** argv)
     Shader uiShader(findShader("ui.vert").c_str(), findShader("ui.frag").c_str());
 
     // ---------------- 贴图 ----------------
-    unsigned int texCarpet  = makeTexture(makeCarpet(256), 256, 256, false);
-    unsigned int texWall    = makeTexture(makeWallpaper(256), 256, 256, false);
-    unsigned int texCeil    = makeTexture(makeCeiling(256), 256, 256, false);
+    unsigned int texCarpet  = makeTexture(makeCarpet(512), 512, 512, false);
+    unsigned int texWall    = makeTexture(makeWallpaper(512), 512, 512, false);
+    unsigned int texCeil    = makeTexture(makeCeiling(512), 512, 512, false);
     unsigned int texLamp    = makeTexture(makeLamp(128, 64), 128, 64, false);
     unsigned int texFigure  = makeTexture(makeFigure(128, 256), 128, 256, true);
 
@@ -1063,10 +1105,7 @@ int main(int argc, char** argv)
     glm::vec3 spawn((gStartCell.x + 0.5f) * CELL, 0.0f, (gStartCell.y + 0.5f) * CELL);
     spawn.y = heightAt(spawn.x) + EYE_H;
 
-    float spawnYaw = -90.0f;
-    if (cellAt(gStartCell.x + 1, gStartCell.y)) spawnYaw = 0.0f;
-    else if (cellAt(gStartCell.x, gStartCell.y + 1)) spawnYaw = 90.0f;
-    else if (cellAt(gStartCell.x - 1, gStartCell.y)) spawnYaw = 180.0f;
+    float spawnYaw = bestStartYaw(gStartCell.x, gStartCell.y);
 
     Camera camera(spawn, glm::vec3(0.0f, 1.0f, 0.0f), spawnYaw, 0.0f);
     camera.MovementSpeed = 3.1f;
