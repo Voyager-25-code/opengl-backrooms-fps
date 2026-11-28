@@ -1,0 +1,57 @@
+OpenGL 上机环境说明（按《环境搭建.docx》逐条落实）
+====================================================
+
+一、最终目录结构
+D:\上机准备\
+  ├─ OpenGL\                      ← 文档第 9 步的 OpenGL 文件夹
+  │   ├─ include\
+  │   │   ├─ GLFW\               (来自 glfw-3.4\include\GLFW)
+  │   │   ├─ glad\glad.h         (来自 glad.zip\include\glad)
+  │   │   ├─ KHR\khrplatform.h   (来自 glad.zip\include\KHR)
+  │   │   └─ glm\                (来自 glm-0.9.8.5，含 glm.hpp 等)
+  │   └─ libs\
+  │       ├─ glfw3.lib           (Release 版，x64)
+  │       └─ glfw3d.lib          (Debug 版，x64)
+  ├─ glfw-3.4\                   ← GLFW 源码 + build(Debug/Release 编译产物)
+  ├─ glm-0.9.8.5\                ← GLM 源码
+  ├─ glad\                       ← glad 原始解压
+  ├─ OpenGLDemo\                 ← 文档第 12/13 步的 VS 项目（已配好）
+  │   ├─ OpenGLDemo.sln
+  │   ├─ OpenGLDemo.vcxproj
+  │   ├─ main.cpp  glad.c  Camera.h  Shader.h
+  │   ├─ glm_verify.cpp          ← 验证 GLM 的小测试（未加入项目，可单独编译）
+  │   └─ build\Release\OpenGLDemo.exe, build\Debug\OpenGLDemo.exe
+  └─ 头文件\ (原样保留)
+
+二、CMake
+cmake-4.1.2 的 msi 静默安装返回 1603（当前会话无管理员权限），已改为
+“解压式”安装到 D:\CMake\PFiles64\CMake，并已加入用户 PATH：
+  cmake.exe / cmake-gui.exe 可直接在命令行或开始菜单运行框里使用
+  （新开终端才会生效；也可直接双击 D:\CMake\PFiles64\CMake\bin\cmake-gui.exe）
+如以后拿到管理员权限，再双击 msi 正常安装即可，二者不冲突。
+
+三、GLFW 编译
+GLFW 3.4 用 CMake + Ninja + VS2026 编译器(v145, x64)分别编译了 Release 和 Debug，
+产物：glfw-3.4\build\src\glfw3.lib（Release）、glfw-3.4\build-debug\src\glfw3.lib（Debug），
+已分别复制为 OpenGL\libs\glfw3.lib 和 OpenGL\libs\glfw3d.lib。
+
+四、VS 项目已配置好的属性（对应文档第 11 步）
+  C/C++ → 常规 → 附加包含目录：D:\上机准备\OpenGL\include
+  链接器 → 常规 → 附加库目录：  D:\上机准备\OpenGL\libs
+  链接器 → 输入 → 附加依赖项：
+      Debug   : glfw3d.lib; opengl32.lib; user32.lib; gdi32.lib; shell32.lib
+      Release : glfw3.lib;  opengl32.lib; user32.lib; gdi32.lib; shell32.lib
+  （user32/gdi32/shell32 是静态链接 GLFW 必须的系统库，文档里没写，属于遗漏项）
+  平台 x64，工具集 v145（对应本机 VS Community 2026，文档里写的 VS2022 是旧版本）
+
+五、验证结果
+1) Release / Debug 均编译通过，运行后弹出标题为 “LearnOpenGL” 的 800×600 黑窗口（按 ESC 退出）。
+2) GLM 测试（glm_verify.cpp）编译运行输出：
+   2 1 0 1
+   translated x = 1
+   与文档第 13 步的预期输出一致。
+3) Debug 配置链接时有一条 LNK4098 警告（MSVCRTD 与其他库冲突），不影响运行，可忽略。
+
+六、日常使用
+双击 D:\上机准备\OpenGLDemo\OpenGLDemo.sln 打开工程，直接按 F5（默认 Debug x64）即可运行。
+新建其它项目时，按第四节的三个路径照抄即可（记得把 glad.c 加进源文件）。
