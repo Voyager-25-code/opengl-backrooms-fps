@@ -55,7 +55,7 @@ void main()
             att = pow(att, 1.5);
             if (att <= 0.0) continue;
             float ndl = max(dot(n, normalize(L)), 0.0);
-            accum += uLightColor[i] * att * (0.18 + 0.82 * ndl);
+            accum += uLightColor[i] * att * (0.50 + 0.50 * ndl);
         }
         lit = albedo * (ambient + accum);
     }
